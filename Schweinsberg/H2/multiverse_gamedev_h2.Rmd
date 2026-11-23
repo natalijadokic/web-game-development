@@ -64,24 +64,24 @@ mw_df = raw_data %>%
   summarise(words_in_conv = sum(WC), .groups = "drop") %>% 
   group_by(Id) %>%  
   summarise(mean_words = mean(words_in_conv))
-
-
  
 raw_data = raw_data %>%  
-  mutate(percent_by_author = ContributionsbyAuthor/DebateSize, .after = ContributionsbyAuthor) |>
+  mutate(percent_by_author = ContributionsbyAuthor/DebateSize, .after = ContributionsbyAuthor) %>% 
   mutate(AcademicHierarchyStrict = factor(AcademicHierarchyStrict, levels = 1:6, ordered = TRUE), 
          PhD_Institution_SR_Bin = factor(PhD_Institution_SR_Bin, 1:7, ordered = TRUE), 
          Workplace_SR_Bin = factor(Workplace_SR_Bin, 1:6, ordered = TRUE),
          PhD_Institution_US_IR_Bin = factor(PhD_Institution_US_IR_Bin, levels = 1:7, ordered  = TRUE),
-         Workplace_US_IR_Bin = factor(Workplace_US_IR_Bin, levels = 1:10, ordered = TRUE)) |> 
+         Workplace_US_IR_Bin = factor(Workplace_US_IR_Bin, levels = 1:10, ordered = TRUE)) %>%  
   dplyr::select(!c(Order:Number.Characters), WC) %>%  
   dplyr::select(!c(dummy_Natural.Sciences:dummy_Divinity))
 
 raw_data = left_join(raw_data, mw_df, by = "Id")
-raw_data <- raw_data %>%  
+raw_data <- raw_data %>%
+  mutate(Gender = case_when(Female == 1 ~ "Female",
+                            Male == 1 ~ "Male", 
+                            Female == NA ~ "Non-binary/Prefer not to say")) %>% # gender variable
+  select(!c(Male, Female)) %>% 
   mutate(.row = row_number()) # required, so as not to break the summarise down the line --> the group_by(null) could still work but that would break the summarise later --> with this approach, the reference for grouping is basically one row - which keeps the original structure and the summarise block does not have to be modified 
-
- 
 ```
 
 #' ===================================================================
@@ -97,15 +97,15 @@ data_st1 = raw_data %>%
     "post"                     ~ .row))) %>% 
   select(branch(level,
     "participant"              ~ c(
-      Id, Id_num, Name, Male, Female, Job_Title, Job_Title_S, UniqueContributors,
+      Id, Id_num, Name, Job_Title, Job_Title_S, UniqueContributors,
       Workplace, HavePhD, PhD_Field, AuthorAndCommenter, PhD_Institution, PhD_Institution_SR, 
       PhD_Institution_US_IR, Total_Citations, H_Index, i10_Index, ContributionsbyAuthor, percent_by_author, 
       AcademicHierarchyStrict, PhD_Institution_SR_Bin, Workplace_SR_Bin, PhD_Institution_US_IR_Bin, 
-      Workplace_US_IR_Bin, Discipline, Years_from_PhD, WC, mean_words),
+      Workplace_US_IR_Bin, Discipline, Years_from_PhD, WC, mean_words, Gender),
     "conversation_participant" ~ everything(),
     "post"                     ~ everything())) %>% 
   summarise(branch(level,
-    "participant"              ~ across(Id_num:mean_words, first),
+    "participant"              ~ across(Id_num:Gender, first),
     "conversation_participant" ~ across(everything(), first),
     "post"                     ~ across(everything(), first)),
     .groups = "drop")
@@ -120,11 +120,6 @@ multiverse::parameters(game)
 #' NODE 2: Selecting relevant variables (for analysis)
 
 ```{multiverse default-m-2, inside = game}
-data_st1 <- data_st1 %>% 
-  mutate(Gender = case_when(Female == 1 ~ "Female",
-                            Male == 1 ~ "Male", 
-                            Female == NA ~ "Non-binary/Prefer not to say")) # gender variable
-
 data_st2 = data_st1 %>% 
   dplyr::select(
     any_of(c("Id", "ThreadId", ".row")),   # ID keys present at this level
@@ -152,10 +147,6 @@ data_st2 = data_st1 %>%
 
       branch(include_Workplace_US_IR_Bin,
         "yes" ~ "Workplace_US_IR_Bin",
-        "no"  ~ NULL),
-
-      branch(include_Workplace_SR_Bin,
-        "yes" ~ "Workplace_SR_Bin",
         "no"  ~ NULL), 
       
       # -----------------------------------------------------------
@@ -172,16 +163,6 @@ data_st2 = data_st1 %>%
       
       branch(include_Gender, 
              "yes" ~ "Gender", 
-             "no" ~ NULL), 
-    
-      branch(include_havephd, 
-             "yes" ~ c("HavePhD", 
-                       branch(include_PhD_Institution_SR_Bin, 
-                            "yes" ~ "PhD_Institution_SR_Bin",
-                            "no"  ~ NULL), 
-                       branch(include_Years_from_PhD, 
-                              "yes" ~ "Years_from_PhD",
-                              "no"  ~ NULL)),
              "no" ~ NULL)
     )))
 
@@ -189,6 +170,8 @@ data_st2 = data_st1 %>%
 
 ```{r}
 multiverse::execute_multiverse(game)
+
+tab2 <- multiverse::expand(game) 
 ```
 
 #' ===================================================================
@@ -204,6 +187,8 @@ data_st3 <- data_st2 %>%
 
 ```{r}
 multiverse::execute_multiverse(game)
+
+tab <- multiverse::expand(game) 
 ```
 
 #' ===================================================================
@@ -227,5 +212,5 @@ multiverse::execute_multiverse(game)
 ```{r}
 tab <- multiverse::expand(game) 
 df_u5 <- tab$.results[[5]]$data_st4
-ex```
+```
 

@@ -224,7 +224,7 @@ results_n5 <- results_n4 %>%
 
 results_n5$dv_plots[[3]]   # scatterplot of universe in row 1
 
-  ```
+```
 
 
 #' ===================================================================
