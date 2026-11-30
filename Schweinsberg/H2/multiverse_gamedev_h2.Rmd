@@ -206,7 +206,11 @@ res_for_plots <- multiverse::expand(game)
 #' Not conditional, plotting iv-dv relationship 
 ```{r}
 # density plot of one variable
-plot_density_iv <- function(df, var) {
+#purrr::map() --> amazing tool to make more readable code --> it can be used to substitute for loops, when the next iteration does not depend on the previous one --> given that we want to apply everything to "independent" universes, this tool is completely valid here 
+
+
+
+plot_density_iv = function(df, var) {
   ggplot(df, aes(x = as.numeric(.data[[var]]))) +
     geom_bar(fill = "grey70", alpha = 0.5) +
     theme_bw() +
@@ -222,17 +226,37 @@ plot_density_dv = function(df, var){
                 title = paste("Density of", var))
 }
 
+plot_linear_rel = function(df, var1, var2){
+  ggplot(df, aes(x = as.numeric(.data[[var1]]), y = as.numeric(.data[[var2]])))+
+    geom_point()+
+    geom_smooth(method = "lm", se = F)
+}
+plot_scatter = function(df, dv, iv) {
+  ggplot(df, aes(x = .data[[iv]], y = .data[[dv]])) +
+    geom_point(alpha = 0.4) +
+    theme_bw() +
+    labs(x = iv, y = dv,
+         title = "Relationship between the dependent and independent variable")
+}
+
+qqplot_dv = function(df, dv){
+  ggplot(df, aes(sample = .data[[dv]]))+
+    geom_qq()+
+    geom_qq_line()+
+    theme_bw()+
+    labs(title = paste("QQ-plot of", dv))
+}
+
 
 res_for_plots <- res_for_plots |>
-  mutate(density_plot_iv = map(.results, ~ plot_density_iv(.x$data_st4, "AcademicHierarchyStrict")),
-         density_plot_dv = map2(.results, dependent_variable, ~ plot_density_dv(.x$data_st4, .y))) 
-
-?purrr::map
-
-res_for_plots$density_plot[[1]]
-res_for_plots$density_plot_dv[[1]]
-
-#Tomorrow morning --> make the rest of the plots --> extract them into a separate df
+  mutate(qqplot = map2(.results, dependent_variable, ~ qqplot_dv(.x$data_st4, .y)),
+         
+         density_plot_iv = map(.results, ~ plot_density_iv(.x$data_st4, "AcademicHierarchyStrict")),
+         
+         density_plot_dv = map2(.results, dependent_variable, ~ plot_density_dv(.x$data_st4, .y)), 
+         linear_plot = map2(.results, dependent_variable, ~ plot_linear_rel(.x$data_st4, "AcademicHierarchyStrict", .y)), 
+         
+         relation_plot = map2(.results, dependent_variable, ~ plot_scatter(.x$data_st4, .y, "AcademicHierarchyStrict")))  
 
 ```
 
