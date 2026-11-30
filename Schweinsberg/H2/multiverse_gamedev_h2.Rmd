@@ -81,6 +81,8 @@ raw_data <- raw_data %>%
                             Male == 1 ~ "Male", 
                             Female == NA ~ "Non-binary/Prefer not to say")) %>% # gender variable
   select(!c(Male, Female)) %>% 
+  mutate(Poisson_available = "x", 
+         Random_intercept_available = "x", .after = Id_num) |> 
   mutate(.row = row_number()) # required, so as not to break the summarise down the line --> the group_by(null) could still work but that would break the summarise later --> with this approach, the reference for grouping is basically one row - which keeps the original structure and the summarise block does not have to be modified 
 ```
 
@@ -97,7 +99,7 @@ data_st1 = raw_data %>%
     "post"                     ~ .row))) %>% 
   select(branch(level,
     "participant"              ~ c(
-      Id, Id_num, Name, Job_Title, Job_Title_S, UniqueContributors,
+      Id, Poisson_available, Random_intercept_available, Id_num, Name, Job_Title, Job_Title_S, UniqueContributors,
       Workplace, HavePhD, PhD_Field, AuthorAndCommenter, PhD_Institution, PhD_Institution_SR, 
       PhD_Institution_US_IR, Total_Citations, H_Index, i10_Index, ContributionsbyAuthor, percent_by_author, 
       AcademicHierarchyStrict, PhD_Institution_SR_Bin, Workplace_SR_Bin, PhD_Institution_US_IR_Bin, 
@@ -109,10 +111,6 @@ data_st1 = raw_data %>%
     "conversation_participant" ~ across(everything(), first),
     "post"                     ~ across(everything(), first)),
     .groups = "drop")
-```
-
-```{r}
-multiverse::parameters(game)
 ```
 
 
@@ -164,15 +162,16 @@ data_st2 = data_st1 %>%
       branch(include_Gender, 
              "yes" ~ "Gender", 
              "no" ~ NULL)
-    )))
+    ))) |> 
+  mutate(Poisson_available = branch(poisson_available, 
+                "yes" %when% (dependent_variable %in% c("ContributionsbyAuthor", "WC")) ~ 1,
+                "no" %when% (dependent_variable %in% c("mean_words", "percent_by_author")) ~ 0)) |> 
+  mutate(Random_intercept_available = branch(random_intercept_available, 
+                                             "yes" %when% (level == "participant") ~ 1, 
+                                              "no" %when% (level %in% c("post","conversation_participant" )) ~ 0))
 
 ```
 
-```{r}
-multiverse::execute_multiverse(game)
-
-tab2 <- multiverse::expand(game) 
-```
 
 #' ===================================================================
 #' NODE 3.1: DATA FILTERING: NA filtering
@@ -185,11 +184,6 @@ data_st3 <- data_st2 %>%
                 "no" ~ AcademicHierarchyStrict == AcademicHierarchyStrict))
 ```
 
-```{r}
-multiverse::execute_multiverse(game)
-
-tab <- multiverse::expand(game) 
-```
 
 #' ===================================================================
 #' NODE 3.2: DATA FILTERING: Number of participants
@@ -201,6 +195,65 @@ data_st4 <- data_st3 %>%
                 "no" ~ TRUE, 
                 "yes" ~ UniqueContributors > (mean(UniqueContributors, na.rm = TRUE) - sd(UniqueContributors, na.rm = TRUE))))
 ```
+
+```{r}
+multiverse::execute_multiverse(game)
+
+res_for_plots <- multiverse::expand(game) 
+```
+#' ===================================================================
+#' Plotting node - before the log-transform
+#' Not conditional, plotting iv-dv relationship 
+```{r}
+# density plot of one variable
+plot_density_iv <- function(df, var) {
+  ggplot(df, aes(x = as.numeric(.data[[var]]))) +
+    geom_bar(fill = "grey70", alpha = 0.5) +
+    theme_bw() +
+    labs(x = var, y = "Frequency",
+         title = paste("Distribution of", var))
+}
+
+plot_density_dv = function(df, var){
+  ggplot(df, aes(x = as.numeric(.data[[var]])))+
+           geom_density(fill = "darkred", alpha = 0.5)+
+           theme_bw()+
+           labs(x = var, y = "Density", 
+                title = paste("Density of", var))
+}
+
+
+res_for_plots <- res_for_plots |>
+  mutate(density_plot_iv = map(.results, ~ plot_density_iv(.x$data_st4, "AcademicHierarchyStrict")),
+         density_plot_dv = map2(.results, dependent_variable, ~ plot_density_dv(.x$data_st4, .y))) 
+
+?purrr::map
+
+res_for_plots$density_plot[[1]]
+res_for_plots$density_plot_dv[[1]]
+
+#Tomorrow morning --> make the rest of the plots --> extract them into a separate df
+
+```
+
+
+
+
+
+#' ===================================================================
+#' NODE 3.3: DATA FILTERING: Log transforming the dv
+#' options: log transform dv or not
+```{multiverse default-m-5, inside = game}
+data_st5 = data_st4 |> 
+  mutate(across(any_of(c("mean_words", "ContributionsbyAuthor", "percent_by_author", "WC")), branch(log_transform, 
+                                                                                            
+                                                                                                    "yes" ~ log, 
+                                                                                                    "no" ~ identity)))
+
+
+```
+
+
 
 ```{r}
 multiverse::execute_multiverse(game)
